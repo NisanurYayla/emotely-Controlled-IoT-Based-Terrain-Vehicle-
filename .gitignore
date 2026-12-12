@@ -1,0 +1,13 @@
+# Wi-Fi bilgileri repoya girmesin
+firmware/**/secrets.h
+
+# Arduino / editör
+build/
+.vscode/
+*.bin
+*.elf
+
+# Python / Flutter (ileride)
+__pycache__/
+.venv/
+.dart_tool/

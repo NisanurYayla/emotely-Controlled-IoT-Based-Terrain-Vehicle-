@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>O20 Araç Kontrol ve Harita</title>
+<style>
+  :root { --bg:#10151c; --panel:#1a222d; --line:#2a3646; --txt:#e6edf3; --mut:#8b9bb0; --acc:#3fb6a8; --warn:#e5a34a; --bad:#e5604a; }
+  * { box-sizing:border-box; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,Segoe UI,Roboto,sans-serif; }
+  .wrap { display:flex; flex-wrap:wrap; gap:12px; padding:12px; max-width:1100px; margin:0 auto; }
+  .map { flex:1 1 520px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px; }
+  canvas { width:100%; aspect-ratio:1/1; background:#0c1117; border-radius:8px; display:block; }
+  .side { flex:1 1 280px; display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  h2 { margin:0 0 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); font-weight:600; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  input { background:#0c1117; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; font-size:14px; }
+  button { background:#223041; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:12px 8px; font-size:15px; cursor:pointer; }
+  button:active, button.on { background:var(--acc); color:#06231f; }
+  button.stop { background:var(--bad); color:#fff; border-color:var(--bad); }
+  button.small { padding:8px; font-size:13px; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .pad .sp { visibility:hidden; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-variant-numeric:tabular-nums; font-size:15px; }
+  .kv span:nth-child(odd) { color:var(--mut); }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--bad); margin-right:6px; }
+  .dot.ok { background:var(--acc); }
+  .hint { color:var(--mut); font-size:12px; margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="map">
+    <canvas id="cv" width="800" height="800"></canvas>
+    <div class="row" style="margin-top:8px">
+      <button class="small" id="zin">Yakınlaştır +</button>
+      <button class="small" id="zout">Uzaklaştır −</button>
+      <button class="small" id="clr">Haritayı temizle</button>
+      <button class="small" id="rst">Konumu sıfırla</button>
+    </div>
+    <div class="hint">Yukarı = aracın başlangıçtaki ileri yönü. Izgara 10 cm. Sarı noktalar mesafe sensörünün gördüğü engeller.</div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2>Bağlantı</h2>
+      <div class="row"><span class="dot" id="dot"></span><span id="bag">Bağlı değil</span></div>
+      <div class="row" style="margin-top:8px">
+        <input id="host" placeholder="Broker adresi (örn. 192.168.1.112)">
+        <input id="port" placeholder="WebSocket portu" style="max-width:110px" value="9001">
+        <button class="small" id="conn">Bağlan</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Sürüş (basılı tut)</h2>
+      <div class="pad">
+        <span class="sp"></span><button data-hold="ileri" id="bI">▲ İleri</button><span class="sp"></span>
+        <button data-hold="sol" id="bS">◀ Sol</button><button class="stop" id="bD">DUR</button><button data-hold="sag" id="bR">Sağ ▶</button>
+        <span class="sp"></span><button data-hold="geri" id="bG">▼ Geri</button><span class="sp"></span>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="small" data-cmd="don:90">⟲ 90° sola</button>
+        <button class="small" data-cmd="don:-90">⟳ 90° sağa</button>
+        <button class="small" data-cmd="don:180">180°</button>
+      </div>
+      <div class="hint">Klavye: ok tuşları ya da W/A/S/D, boşluk = dur. Basılı tutmayı bırakınca araç durur.</div>
+    </div>
+
+    <div class="card">
+      <h2>Telemetri</h2>
+      <div class="kv">
+        <span>Konum x</span><span id="x">–</span>
+        <span>Konum y</span><span id="y">–</span>
+        <span>Yön (yaw)</span><span id="yw">–</span>
+        <span>Mesafe</span><span id="ms">–</span>
+        <span>Durum</span><span id="du">–</span>
+        <span>Engel noktası</span><span id="en">0</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="mqtt.min.js"></script>
+<script>
+// ---- Ayarlar ----
+const T_KOMUT="o20/komut", T_KONUM="o20/konum", T_MESAFE="o20/mesafe", T_DURUM="o20/durum";
+const TEKRAR_MS = 250;            // basılı tutarken komutu bu aralıkla tekrarla (araç 600 ms'de durur)
+const HUCRE_CM = 4;               // engel ızgarası hücre boyu
+const MAX_ENGEL_CM = 150;         // bundan uzak okumaları çizme
+
+// ---- Durum ----
+let client=null, pose={x:0,y:0,yaw:0}, mesafe=-1, durum="s";
+let iz=[{x:0,y:0}], engeller=new Map(), olcek=2.0;  // olcek = piksel/cm
+const $ = id => document.getElementById(id);
+
+try { $("host").value = localStorage.getItem("o20host") || location.hostname || "192.168.1.112"; } catch(e) { $("host").value="192.168.1.112"; }
+if (!$("host").value) $("host").value = "192.168.1.112";
+
+// ---- MQTT ----
+function bagla() {
+  if (client) { try{client.end(true);}catch(e){} }
+  const url = "ws://"+$("host").value.trim()+":"+$("port").value.trim();
+  try { localStorage.setItem("o20host", $("host").value.trim()); } catch(e) {}
+  $("bag").textContent = "Bağlanıyor… " + url;
+  client = mqtt.connect(url, { clientId:"o20-web-"+Math.random().toString(16).slice(2,8), reconnectPeriod:2000, connectTimeout:4000 });
+  client.on("connect", () => { $("dot").classList.add("ok"); $("bag").textContent="Bağlı: "+url; client.subscribe([T_KONUM,T_MESAFE,T_DURUM]); });
+  client.on("close",   () => { $("dot").classList.remove("ok"); $("bag").textContent="Bağlı değil"; });
+  client.on("message", (konu, veri) => {
+    const m = veri.toString();
+    if (konu===T_KONUM) { const p=m.split(",").map(parseFloat); if (p.length===3 && p.every(isFinite)) { pose={x:p[0],y:p[1],yaw:p[2]}; izEkle(); } }
+    else if (konu===T_MESAFE) { mesafe=parseFloat(m); engelEkle(); }
+    else if (konu===T_DURUM) { durum=m; }
+    ekranYaz(); ciz();
+  });
+}
+function gonder(k) { if (client && client.connected) client.publish(T_KOMUT, k); }
+
+// ---- Harita verisi ----
+function izEkle() {
+  const s=iz[iz.length-1];
+  if (Math.hypot(pose.x-s.x, pose.y-s.y) >= 1) iz.push({x:pose.x,y:pose.y});
+}
+function engelEkle() {
+  const d=durum[0];
+  if (d==="t"||d==="l"||d==="r") return;            // dönerken sensör verisi güvenilmez
+  if (!(mesafe>3 && mesafe<MAX_ENGEL_CM)) return;
+  const a=pose.yaw*Math.PI/180;
+  const ex=pose.x+mesafe*Math.cos(a), ey=pose.y+mesafe*Math.sin(a);
+  const key=Math.round(ex/HUCRE_CM)+","+Math.round(ey/HUCRE_CM);
+  engeller.set(key,{x:Math.round(ex/HUCRE_CM)*HUCRE_CM, y:Math.round(ey/HUCRE_CM)*HUCRE_CM});
+}
+
+// ---- Çizim ----
+const cv=$("cv"), cx=cv.getContext("2d");
+function ekran(wx,wy){ return [cv.width/2 - wy*olcek, cv.height/2 - wx*olcek]; }   // yukarı = +x, sol = +y
+function ciz() {
+  cx.clearRect(0,0,cv.width,cv.height);
+  // ızgara (10 cm)
+  cx.lineWidth=1; cx.strokeStyle="#16202b";
+  const adim=10*olcek;
+  for (let u=cv.width/2%adim; u<cv.width; u+=adim){ cx.beginPath(); cx.moveTo(u,0); cx.lineTo(u,cv.height); cx.stroke(); }
+  for (let v=cv.height/2%adim; v<cv.height; v+=adim){ cx.beginPath(); cx.moveTo(0,v); cx.lineTo(cv.width,v); cx.stroke(); }
+  cx.strokeStyle="#2a3646"; cx.beginPath(); cx.moveTo(cv.width/2,0); cx.lineTo(cv.width/2,cv.height); cx.moveTo(0,cv.height/2); cx.lineTo(cv.width,cv.height/2); cx.stroke();
+  // engeller
+  cx.fillStyle="#e5a34a";
+  const r=Math.max(2, HUCRE_CM*olcek*0.5);
+  engeller.forEach(o => { const [u,v]=ekran(o.x,o.y); cx.fillRect(u-r,v-r,2*r,2*r); });
+  // iz
+  cx.strokeStyle="#3fb6a8"; cx.lineWidth=2; cx.beginPath();
+  iz.forEach((p,i)=>{ const [u,v]=ekran(p.x,p.y); i?cx.lineTo(u,v):cx.moveTo(u,v); }); cx.stroke();
+  // başlangıç noktası
+  const [u0,v0]=ekran(0,0); cx.fillStyle="#8b9bb0"; cx.beginPath(); cx.arc(u0,v0,4,0,7); cx.fill();
+  // araç (üçgen, yaw yönünde)
+  const [u,v]=ekran(pose.x,pose.y), a=pose.yaw*Math.PI/180, L=9*olcek, W=6*olcek;
+  const fx=-Math.sin(a), fy=-Math.cos(a);           // ekranda ileri yönü
+  cx.save(); cx.translate(u,v); cx.rotate(Math.atan2(fx,-fy)); 
+  cx.fillStyle = durum.indexOf("engel")>=0 ? "#e5604a" : "#e6edf3";
+  cx.beginPath(); cx.moveTo(0,-L); cx.lineTo(W,L*0.7); cx.lineTo(-W,L*0.7); cx.closePath(); cx.fill(); cx.restore();
+  // ölçek çubuğu
+  cx.fillStyle="#8b9bb0"; cx.font="16px system-ui"; cx.fillText("50 cm", 24, cv.height-22);
+  cx.fillRect(20, cv.height-16, 50*olcek, 3);
+}
+function ekranYaz() {
+  $("x").textContent=pose.x.toFixed(1)+" cm"; $("y").textContent=pose.y.toFixed(1)+" cm";
+  $("yw").textContent=pose.yaw.toFixed(1)+"°"; $("ms").textContent=mesafe>=0?mesafe.toFixed(1)+" cm":"okunmuyor";
+  $("du").textContent=durum; $("en").textContent=engeller.size;
+}
+
+// ---- Sürüş düğmeleri (basılı tut) ----
+let tut=null;
+function basla(k){ bitir(); gonder(k); tut=setInterval(()=>gonder(k),TEKRAR_MS); }
+function bitir(){ if(tut){ clearInterval(tut); tut=null; gonder("dur"); } }
+document.querySelectorAll("[data-hold]").forEach(b=>{
+  const k=b.dataset.hold;
+  b.addEventListener("pointerdown", e=>{ e.preventDefault(); b.classList.add("on"); basla(k); });
+  ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>{ b.classList.remove("on"); bitir(); }));
+});
+document.querySelectorAll("[data-cmd]").forEach(b=>b.addEventListener("click",()=>{ bitir(); gonder(b.dataset.cmd); }));
+$("bD").addEventListener("click",()=>{ bitir(); gonder("dur"); });
+const tus={ArrowUp:"ileri",w:"ileri",ArrowDown:"geri",s:"geri",ArrowLeft:"sol",a:"sol",ArrowRight:"sag",d:"sag"};
+let basili=null;
+addEventListener("keydown",e=>{
+  if (e.target.tagName==="INPUT") return;
+  if (e.key===" ") { e.preventDefault(); bitir(); gonder("dur"); return; }
+  const k=tus[e.key]; if(k && basili!==e.key){ e.preventDefault(); basili=e.key; basla(k); }
+});
+addEventListener("keyup",e=>{ if(e.key===basili){ basili=null; bitir(); } });
+
+// ---- Harita düğmeleri ----
+$("zin").onclick=()=>{ olcek=Math.min(8,olcek*1.25); ciz(); };
+$("zout").onclick=()=>{ olcek=Math.max(0.5,olcek/1.25); ciz(); };
+$("clr").onclick=()=>{ iz=[{x:pose.x,y:pose.y}]; engeller.clear(); ekranYaz(); ciz(); };
+$("rst").onclick=()=>{ gonder("sifir"); iz=[{x:0,y:0}]; engeller.clear(); pose={x:0,y:0,yaw:0}; ekranYaz(); ciz(); };
+$("conn").onclick=bagla;
+
+ekranYaz(); ciz(); bagla();
+</script>
+</body>
+</html>
