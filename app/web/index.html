@@ -3,199 +3,716 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>O20 Araç Kontrol ve Harita</title>
+<title>O20 Kontrol Merkezi</title>
 <style>
-  :root { --bg:#10151c; --panel:#1a222d; --line:#2a3646; --txt:#e6edf3; --mut:#8b9bb0; --acc:#3fb6a8; --warn:#e5a34a; --bad:#e5604a; }
+  :root {
+    --bg:#0d1218; --panel:#151d28; --panel2:#1a2431; --line:#263244; --txt:#e8eef5; --mut:#8a9bb0;
+    --acc:#3fb6a8; --warn:#e5a34a; --bad:#e5604a; --sert:#6aa7ff; --ince:#e5a34a; --kalin:#c58af0; --parke:#d9a066; --yok:#556275;
+    --deep:#0a0f14; --btn:#223041; --line2:#1f2a39; --line3:#2a3646; --line4:#3a4c63; --gotxt:#8fe5da; --badtxt:#ffb4a6; --zemtxt:#b8d3ff;
+  }
+  body.light {
+    --bg:#eef2f7; --panel:#ffffff; --panel2:#f1f5f9; --line:#d5dde8; --txt:#1a2433; --mut:#5d6f86; --acc:#1f9e8f; --yok:#9aa8ba;
+    --deep:#e9eef5; --btn:#e6ecf4; --line2:#dde5ef; --line3:#c3cfde; --line4:#9fb0c6; --gotxt:#0f6b60; --badtxt:#a8301c; --zemtxt:#2556a8;
+  }
+  body.light .card { box-shadow:0 1px 2px rgba(30,50,80,.06); }
   * { box-sizing:border-box; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
-  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,Segoe UI,Roboto,sans-serif; }
-  .wrap { display:flex; flex-wrap:wrap; gap:12px; padding:12px; max-width:1100px; margin:0 auto; }
-  .map { flex:1 1 520px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:8px; }
-  canvas { width:100%; aspect-ratio:1/1; background:#0c1117; border-radius:8px; display:block; }
-  .side { flex:1 1 280px; display:flex; flex-direction:column; gap:12px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; }
-  h2 { margin:0 0 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--mut); font-weight:600; }
+  input { -webkit-user-select:text; user-select:text; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,"Segoe UI",Roboto,sans-serif; }
+  .app { max-width:1320px; margin:0 auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; min-width:0; }
+  h2 { margin:0 0 8px; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--mut); font-weight:600; }
+  .hint { color:var(--mut); font-size:12px; margin-top:6px; line-height:1.4; }
   .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  input { background:#0c1117; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px; width:100%; font-size:14px; }
-  button { background:#223041; color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:12px 8px; font-size:15px; cursor:pointer; }
-  button:active, button.on { background:var(--acc); color:#06231f; }
-  button.stop { background:var(--bad); color:#fff; border-color:var(--bad); }
-  button.small { padding:8px; font-size:13px; }
+
+  /* üst çubuk */
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  .brand b { font-size:20px; letter-spacing:.02em; } .brand span { color:var(--mut); font-size:13px; margin-left:8px; }
+  .chip { display:inline-flex; align-items:center; gap:8px; padding:7px 12px; border-radius:999px; background:var(--panel2); border:1px solid var(--line); font-size:13px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--bad); flex:none; }
+  .chip.ok .dot { background:var(--acc); box-shadow:0 0 0 4px rgba(63,182,168,.18); }
+  .chip.sim .dot { background:var(--warn); }
+  input[type=text] { background:var(--deep); color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:14px; width:170px; }
+  input#port { width:76px; }
+  button { background:var(--btn); color:var(--txt); border:1px solid var(--line); border-radius:10px; padding:12px 8px; font-size:15px; cursor:pointer; }
+  button:hover { border-color:var(--line4); }
+  button:active, button.on { background:var(--acc); color:#06231f; border-color:var(--acc); }
+  button.stop { background:var(--bad); color:#fff; border-color:var(--bad); font-weight:700; }
+  button.small { padding:8px 11px; font-size:13px; }
+  button.armed { background:var(--warn); color:#2a1a00; border-color:var(--warn); }
+  .simbadge { display:none; background:var(--warn); color:#2a1a00; font-weight:700; font-size:12px; padding:6px 12px; border-radius:8px; }
+  body.sim .simbadge { display:inline-block; }
+
+  /* üst şerit: zemin + akışlar */
+  .top { display:grid; grid-template-columns:minmax(260px,1.15fr) 3fr; gap:12px; }
+  .tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+  .hero { display:flex; flex-direction:column; gap:6px; }
+  .zbig { display:flex; align-items:center; gap:12px; font-size:30px; font-weight:700; line-height:1.1; margin-top:2px; }
+  .zdot { width:22px; height:22px; border-radius:50%; background:var(--yok); flex:none; transition:background .3s; }
+  .zsub { color:var(--mut); font-size:13px; min-height:18px; }
+  .hero.stale .zbig { opacity:.45; }
+  #ztl { width:100%; height:24px; border-radius:6px; display:block; margin-top:auto; }
+  .tile .val { display:flex; align-items:baseline; gap:6px; font-variant-numeric:tabular-nums; }
+  .tile .val b { font-size:28px; font-weight:700; } .tile .val small { color:var(--mut); font-size:13px; }
+  .tile .val .none { font-size:18px; color:var(--mut); font-weight:600; }
+  canvas.sp { width:100%; height:60px; display:block; margin-top:8px; }
+  .tile .extra { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; font-size:12px; color:var(--mut); }
+  .bars { display:inline-flex; align-items:flex-end; gap:3px; height:16px; }
+  .bars i { width:5px; background:var(--line3); border-radius:2px; } .bars i.on { background:var(--acc); }
+  .bars i:nth-child(1){height:5px} .bars i:nth-child(2){height:9px} .bars i:nth-child(3){height:13px} .bars i:nth-child(4){height:16px}
+  .dial { width:54px; height:54px; flex:none; }
+
+  /* orta: harita + kumanda */
+  .main { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(280px,.9fr) minmax(250px,.8fr); gap:12px; }
+  .info { display:flex; flex-direction:column; gap:12px; min-width:0; }
+  .mapcard { display:flex; flex-direction:column; }
+  .cvw { position:relative; aspect-ratio:1/1; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; }
+  .tog { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--txt); background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:6px 11px; cursor:pointer; }
+  .tog input { accent-color:var(--acc); margin:0; }
+  canvas#cv { position:absolute; inset:0; width:100%; height:100%; background:var(--deep); border-radius:10px; display:block; cursor:crosshair; touch-action:pan-y; }
+  .legend { display:flex; flex-wrap:wrap; gap:14px; margin-top:10px; font-size:12px; color:var(--mut); }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:-1px; }
+  .ctrl { display:flex; flex-direction:column; gap:12px; }
   .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .pad .sp { visibility:hidden; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-variant-numeric:tabular-nums; font-size:15px; }
+  .pad .sp0 { visibility:hidden; }
+  .pill { display:inline-block; padding:4px 11px; border-radius:999px; background:var(--panel2); border:1px solid var(--line); font-size:13px; font-weight:600; }
+  .pill.bad { background:var(--bad); border-color:var(--bad); color:#fff; }
+  .pill.go { background:rgba(63,182,168,.16); border-color:var(--acc); color:var(--gotxt); }
+  .gauge { position:relative; height:14px; background:var(--deep); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:6px 0 4px; }
+  .gfill { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--acc); transition:width .12s, background .2s; }
+  .gfill.noecho { width:100% !important; background:repeating-linear-gradient(45deg,var(--line3),var(--line3) 6px,var(--line2) 6px,var(--line2) 12px); }
+  .gthr { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--bad); }
+  .gscale { display:flex; justify-content:space-between; font-size:11px; color:var(--mut); }
+  input[type=range] { width:100%; accent-color:var(--acc); margin:6px 0 0; }
+  .sw { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:10px; font-size:14px; }
+  .warnline { display:none; margin-top:8px; background:rgba(229,96,74,.14); border:1px solid var(--bad); color:var(--badtxt); border-radius:8px; padding:7px 10px; font-size:12px; }
+  .warnline.show { display:block; }
+
+  /* alt: dağılım, günlük, ham veri */
+  .share { display:flex; flex-direction:column; gap:10px; }
+  .share .r { display:grid; grid-template-columns:96px 1fr 44px; gap:8px; align-items:center; font-size:13px; }
+  .share .bar { height:10px; background:var(--deep); border-radius:6px; overflow:hidden; }
+  .share .bar i { display:block; height:100%; border-radius:6px; }
+  .share .pc { text-align:right; font-variant-numeric:tabular-nums; color:var(--mut); }
+  .empty { color:var(--mut); font-size:13px; }
+  #log { list-style:none; margin:0; padding:0; max-height:200px; overflow:auto; font-size:13px; }
+  #log li { padding:5px 0; border-bottom:1px solid var(--line2); display:flex; gap:10px; }
+  #log time { color:var(--mut); font-variant-numeric:tabular-nums; flex:none; }
+  #log li.warn { color:var(--warn); } #log li.bad { color:var(--badtxt); } #log li.zem { color:var(--zemtxt); }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-variant-numeric:tabular-nums; font-size:14px; }
   .kv span:nth-child(odd) { color:var(--mut); }
-  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:var(--bad); margin-right:6px; }
-  .dot.ok { background:var(--acc); }
-  .hint { color:var(--mut); font-size:12px; margin-top:6px; }
+
+  .gprog { height:8px; background:var(--deep); border-radius:5px; overflow:hidden; margin:8px 0 4px; }
+  .gprog i { display:block; height:100%; width:0; background:var(--acc); transition:width .4s; }
+  .gtxt { font-size:13px; color:var(--mut); min-height:18px; }
+  .gtxt.bad { color:var(--badtxt); } .gtxt.ok { color:var(--gotxt); }
+  @media (max-width:1050px) {
+    .top { grid-template-columns:1fr; } .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .main { grid-template-columns:1fr; }
+  }
+
+  /* masaüstü: her şey tek ekrana sığar, harita kalan alanı doldurur */
+  @media (min-width:1051px) and (min-height:620px) {
+    html, body { height:100%; overflow:hidden; }
+    .app { height:100vh; padding:8px; gap:8px; display:grid; grid-template-rows:auto auto minmax(0,1fr); }
+    .card { padding:10px; border-radius:12px; }
+    h2 { margin-bottom:5px; }
+    .top, .tiles, .main, .ctrl, .info { gap:8px; }
+    .main, .ctrl, .info { min-height:0; }
+    .cvw { aspect-ratio:auto; flex:1; min-height:0; }
+    .hint:not(#mapInfo) { display:none; }
+    .toolbar { margin-bottom:6px; gap:6px; } .tog { padding:4px 9px; font-size:12px; }
+    button { padding:8px; font-size:14px; } button.small { padding:6px 10px; font-size:12px; }
+    canvas.sp { height:36px; margin-top:4px; } .tile .val b { font-size:23px; } .tile .extra { margin-top:3px; }
+    .zbig { font-size:26px; margin-top:0; } .dial { width:42px; height:42px; }
+    .legend { margin-top:6px; } #mapInfo { margin-top:3px; }
+    .sw { margin-top:6px; } .gauge { margin:4px 0 2px; }
+    .share { gap:6px; } .kv { gap:3px 12px; font-size:13px; grid-template-columns:auto 1fr auto 1fr; white-space:nowrap; }
+    .logcard { flex:1; display:flex; flex-direction:column; min-height:0; }
+    #log { flex:1; min-height:0; max-height:none; }
+  }
+  @media (max-width:520px) { .zbig { font-size:26px; } input[type=text]{ width:140px; } }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="map">
-    <canvas id="cv" width="800" height="800"></canvas>
-    <div class="row" style="margin-top:8px">
-      <button class="small" id="zin">Yakınlaştır +</button>
-      <button class="small" id="zout">Uzaklaştır −</button>
-      <button class="small" id="clr">Haritayı temizle</button>
-      <button class="small" id="rst">Konumu sıfırla</button>
-    </div>
-    <div class="hint">Yukarı = aracın başlangıçtaki ileri yönü. Izgara 10 cm. Sarı noktalar mesafe sensörünün gördüğü engeller.</div>
-  </div>
+<div class="app">
 
-  <div class="side">
-    <div class="card">
-      <h2>Bağlantı</h2>
-      <div class="row"><span class="dot" id="dot"></span><span id="bag">Bağlı değil</span></div>
-      <div class="row" style="margin-top:8px">
-        <input id="host" placeholder="Broker adresi (örn. 192.168.1.112)">
-        <input id="port" placeholder="WebSocket portu" style="max-width:110px" value="9001">
-        <button class="small" id="conn">Bağlan</button>
+  <header>
+    <div class="brand"><b>O20 Kontrol Merkezi</b><span>uzaktan kumandalı IoT arazi aracı</span></div>
+    <div class="row">
+      <span class="simbadge">SİMÜLASYON, gerçek araç verisi değil</span>
+      <span class="chip" id="chip"><span class="dot" id="dot"></span><span id="bag">Bağlı değil</span></span>
+      <input type="text" id="host" placeholder="Broker (laptop) IP">
+      <input type="text" id="port" placeholder="Port" value="9001">
+      <button class="small" id="conn">Bağlan</button>
+      <button class="small" id="sim">Demo verisi</button>
+      <button class="small" id="tema">Açık tema</button>
+    </div>
+  </header>
+
+  <section class="top">
+    <div class="card hero" id="hero">
+      <h2>Zemin tahmini (ML)</h2>
+      <div class="zbig"><span class="zdot" id="zdot"></span><span id="zad">Bekleniyor</span></div>
+      <div class="zsub" id="zsub">Araç ileri giderken tahmin üretilir</div>
+      <canvas id="ztl" width="480" height="24"></canvas>
+      <div class="hint" style="margin-top:2px">Son 60 tahmin, sağ uç en yeni</div>
+    </div>
+    <div class="tiles">
+      <div class="card tile">
+        <h2>Mesafe sensörü</h2>
+        <div class="val" id="vMs"><span class="none">–</span></div>
+        <canvas class="sp" id="spMs" width="320" height="60"></canvas>
+        <div class="extra"><span>HC-SR04</span><span id="msNot"></span></div>
+      </div>
+      <div class="card tile">
+        <h2>Hız (hesaplanan)</h2>
+        <div class="val"><b id="vV">0.0</b><small>cm/s</small></div>
+        <canvas class="sp" id="spV" width="320" height="60"></canvas>
+        <div class="extra"><span>konum farkından</span><span id="trip">yol 0 cm</span></div>
+      </div>
+      <div class="card tile">
+        <h2>Yön (jiroskop)</h2>
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+          <div class="val"><b id="vY">0.0</b><small>°</small></div>
+          <svg class="dial" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" style="fill:var(--deep);stroke:var(--line3)" stroke-width="2"/><line x1="32" y1="3" x2="32" y2="9" stroke="#8a9bb0" stroke-width="2"/><g id="needle"><polygon points="32,10 38,34 32,30 26,34" fill="#c58af0"/><circle cx="32" cy="32" r="3" style="fill:var(--txt)"/></g></svg>
+        </div>
+        <canvas class="sp" id="spY" width="320" height="60" style="margin-top:2px"></canvas>
+        <div class="extra"><span>üst = başlangıç yönü</span><span id="yTur"></span></div>
+      </div>
+      <div class="card tile">
+        <h2>Bağlantı kalitesi</h2>
+        <div class="val"><b id="vR">–</b><small>ms gecikme</small></div>
+        <canvas class="sp" id="spR" width="320" height="60"></canvas>
+        <div class="extra"><span class="bars" id="bars"><i></i><i></i><i></i><i></i></span><span id="rssiT">sinyal –</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="main">
+    <div class="card mapcard">
+      <h2>Harita (dead reckoning)</h2>
+      <div class="toolbar">
+        <label class="tog"><input type="checkbox" id="cIz" checked>İz</label>
+        <label class="tog"><input type="checkbox" id="cEn" checked>Engeller</label>
+        <label class="tog"><input type="checkbox" id="cZm" checked>İzi zemine göre boya</label>
+        <label class="tog"><input type="checkbox" id="cTk">Aracı takip et</label>
+        <button class="small" id="zin">+</button><button class="small" id="zout">−</button>
+        <button class="small" id="fit">Sığdır</button>
+        <button class="small" id="clr">Temizle</button>
+        <button class="small" id="rst">Konumu sıfırla</button>
+      </div>
+      <div class="cvw"><canvas id="cv"></canvas></div>
+      <div class="legend" id="legend">
+        <span><i style="background:var(--sert)"></i>Sert zemin</span>
+        <span><i style="background:var(--ince)"></i>İnce halı</span>
+        <span><i style="background:var(--kalin)"></i>Kalın halı</span>
+        <span><i style="background:var(--yok)"></i>Tahmin yok</span>
+        <span><i style="background:#e5a34a;border-radius:2px"></i>Engel noktası</span>
+      </div>
+      <div class="hint" id="mapInfo">Tekerlek: yakınlaştır · sürükle: kaydır · tıkla: uzaklık ölç · yukarı = başlangıç yönü, ızgara 10 cm</div>
+    </div>
+
+    <div class="ctrl">
+      <div class="card">
+        <h2>Sürüş (basılı tut)</h2>
+        <div class="row" style="margin-bottom:10px;justify-content:space-between"><span>Araç durumu</span><span class="pill" id="duPill">–</span></div>
+        <div class="pad">
+          <span class="sp0"></span><button data-hold="ileri">▲ İleri</button><span class="sp0"></span>
+          <button data-hold="sol">◀ Sol</button><button class="stop" id="bD">DUR</button><button data-hold="sag">Sağ ▶</button>
+          <span class="sp0"></span><button data-hold="geri">▼ Geri</button><span class="sp0"></span>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button class="small" data-cmd="don:90">⟲ 90° sola</button>
+          <button class="small" data-cmd="don:-90">⟳ 90° sağa</button>
+          <button class="small" data-cmd="don:180">180°</button>
+        </div>
+        <div class="hint">Klavye: ok tuşları ya da W/A/S/D, boşluk = dur. Bırakınca araç durur.</div>
+      </div>
+
+      <div class="card">
+        <h2>Engel koruması</h2>
+        <div class="row" style="justify-content:space-between"><span>Önündeki mesafe</span><b id="gMs" style="font-variant-numeric:tabular-nums">–</b></div>
+        <div class="gauge"><div class="gfill" id="gfill"></div><div class="gthr" id="gthr"></div></div>
+        <div class="gscale"><span>0</span><span>50</span><span>100</span><span>150 cm</span></div>
+        <div class="row" style="justify-content:space-between;margin-top:10px"><span>Durma mesafesi</span><b id="thrV">10 cm</b></div>
+        <input type="range" id="thr" min="5" max="60" step="1" value="10">
+        <div class="sw"><label for="eg">Engel kontrolü açık</label><input type="checkbox" id="eg" checked style="width:20px;height:20px;accent-color:var(--acc)"></div>
+        <div class="warnline" id="egWarn">Engel koruması KAPALI. Araç önündeki cisme çarpabilir. Kart yeniden başlayınca otomatik açılır.</div>
+        <div class="row" style="margin-top:12px">
+          <button class="small" id="kal">Jiroskop kalibre et</button>
+          <button class="small" id="rst2">Sıfırla (konum + yön)</button>
+        </div>
+        <div class="hint">Kalibrasyon yalnızca araç hareketsizken yapılır. Kart yeniden başladıysa önce bunu, sonra "Konumu sıfırla" kullan.</div>
       </div>
     </div>
 
-    <div class="card">
-      <h2>Sürüş (basılı tut)</h2>
-      <div class="pad">
-        <span class="sp"></span><button data-hold="ileri" id="bI">▲ İleri</button><span class="sp"></span>
-        <button data-hold="sol" id="bS">◀ Sol</button><button class="stop" id="bD">DUR</button><button data-hold="sag" id="bR">Sağ ▶</button>
-        <span class="sp"></span><button data-hold="geri" id="bG">▼ Geri</button><span class="sp"></span>
+    <div class="info">
+    <div class="card gorev">
+      <h2>Otonom görev</h2>
+      <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+        <button class="small" id="kare" style="flex:1">▢ Kare çiz ve başlangıca dön</button>
+        <b id="kLen" style="min-width:52px;text-align:right">60 cm</b>
       </div>
-      <div class="row" style="margin-top:8px">
-        <button class="small" data-cmd="don:90">⟲ 90° sola</button>
-        <button class="small" data-cmd="don:-90">⟳ 90° sağa</button>
-        <button class="small" data-cmd="don:180">180°</button>
-      </div>
-      <div class="hint">Klavye: ok tuşları ya da W/A/S/D, boşluk = dur. Basılı tutmayı bırakınca araç durur.</div>
+      <input type="range" id="kenar" min="30" max="100" step="5" value="60">
+      <div class="gprog"><i id="gbar"></i></div>
+      <div class="gtxt" id="gtxt">Hazır. Aracın etrafında yaklaşık 1,5 m boş yer olsun.</div>
     </div>
-
     <div class="card">
-      <h2>Telemetri</h2>
+      <h2>Zeminde geçen süre</h2>
+      <div class="share" id="share"><div class="empty">Henüz tahmin yok</div></div>
+    </div>
+    <div class="card">
+      <h2>Ham telemetri</h2>
       <div class="kv">
-        <span>Konum x</span><span id="x">–</span>
-        <span>Konum y</span><span id="y">–</span>
-        <span>Yön (yaw)</span><span id="yw">–</span>
-        <span>Mesafe</span><span id="ms">–</span>
+        <span>x</span><span id="x">–</span>
+        <span>y</span><span id="y">–</span>
         <span>Durum</span><span id="du">–</span>
-        <span>Engel noktası</span><span id="en">0</span>
+        <span>Engel</span><span id="en">0</span>
+        <span>Son veri</span><span id="age">–</span>
       </div>
     </div>
-  </div>
+    <div class="card logcard">
+      <h2>Olay günlüğü</h2>
+      <ul id="log"></ul>
+    </div>
+    </div>
+  </section>
 </div>
 
 <script src="mqtt.min.js"></script>
 <script>
-// ---- Ayarlar ----
-const T_KOMUT="o20/komut", T_KONUM="o20/konum", T_MESAFE="o20/mesafe", T_DURUM="o20/durum";
-const TEKRAR_MS = 250;            // basılı tutarken komutu bu aralıkla tekrarla (araç 600 ms'de durur)
-const HUCRE_CM = 4;               // engel ızgarası hücre boyu
-const MAX_ENGEL_CM = 150;         // bundan uzak okumaları çizme
+// ---------- Ayarlar ----------
+const T = { komut:"o20/komut", konum:"o20/konum", mesafe:"o20/mesafe", durum:"o20/durum", zemin:"o20/zemin", ack:"o20/ack", rssi:"o20/rssi" };
+const TEKRAR_MS = 250;      // basılı tutarken komut tekrarı (araç 600 ms'de durur)
+const HUCRE_CM = 4;         // engel ızgarası hücre boyu
+const MAX_ENGEL_CM = 150;   // bundan uzak okumaları çizme
+const N = 90;               // grafik penceresi (örnek)
+const ZEMIN_ESKI_MS = 3000; // bu süredir tahmin gelmediyse "eski" say
 
-// ---- Durum ----
-let client=null, pose={x:0,y:0,yaw:0}, mesafe=-1, durum="s";
-let iz=[{x:0,y:0}], engeller=new Map(), olcek=2.0;  // olcek = piksel/cm
+const ZEMIN = {
+  sert:   { ad:"Sert zemin", alt:"parke / fayans",     renk:"#6aa7ff" },
+  parke:  { ad:"Parke",      alt:"sert zemin",         renk:"#d9a066" },
+  fayans: { ad:"Fayans",     alt:"sert zemin",         renk:"#6aa7ff" },
+  ince:   { ad:"İnce halı",  alt:"halıfleks tipi",     renk:"#e5a34a" },
+  kalin:  { ad:"Kalın halı", alt:"tüylü / kalın",      renk:"#c58af0" },
+  yok:    { ad:"Bekleniyor", alt:"",                   renk:"#556275" }
+};
+function zSinif(m) {
+  const s = String(m).toLocaleLowerCase("tr");
+  if (s.includes("sert")) return "sert";
+  if (s.includes("ince")) return "ince";
+  if (s.includes("kal")) return "kalin";
+  if (s.includes("parke")) return "parke";
+  if (s.includes("fayans")) return "fayans";
+  return "yok";
+}
+const DURUM_AD = { f:"İleri", b:"Geri", l:"Sola", r:"Sağa", t:"Dönüyor", s:"Duruyor", e:"Engel" };
+
+// ---------- Durum ----------
 const $ = id => document.getElementById(id);
+let client = null, simT = null, simDurum = null;
+let pose = { x:0, y:0, yaw:0 }, mesafe = -1, durum = "s", sonVeri = 0;
+let iz = [{ x:0, y:0, z:"yok" }], engeller = new Map();
+const dpr = window.devicePixelRatio || 1;
+const PAL = {
+  koyu:  { grid:"#141d28", axis:"#263244", car:"#e8eef5", sgrid:"#1f2a39", deep:"#0a0f14", iz:"#3fb6a8" },
+  acik:  { grid:"#e3eaf2", axis:"#c3cfde", car:"#1b2533", sgrid:"#e1e8f0", deep:"#e9eef5", iz:"#1f9e8f" }
+};
+let pal = PAL.koyu;
+function temaUygula(acik) {
+  document.body.classList.toggle("light", acik); pal = acik ? PAL.acik : PAL.koyu;
+  $("tema").textContent = acik ? "Koyu tema" : "Açık tema";
+  try { localStorage.setItem("o20tema", acik ? "acik" : "koyu"); } catch (e) {}
+  kirli = true;
+}
+let olcek = 2.0 * dpr, panX = 0, panY = 0, pin = null;
+let zNow = { sinif:"yok", etiket:"", t:0 }, zSure = {}, zGecmis = [], zSonT = 0;
+let hMs = [], hV = [], hY = [], hR = [];
+let sonKonum = null, hiz = 0, yolCm = 0, rssi = null, rttSon = null, sentT = {};
+let kirli = true, gorev = null, plan = null;
 
-try { $("host").value = localStorage.getItem("o20host") || location.hostname || "192.168.1.112"; } catch(e) { $("host").value="192.168.1.112"; }
-if (!$("host").value) $("host").value = "192.168.1.112";
+try { $("host").value = localStorage.getItem("o20host") || location.hostname || ""; } catch (e) { $("host").value = location.hostname || ""; }
+function push(a, v) { a.push(v); if (a.length > N) a.shift(); }
+function log(t, tip) {
+  const li = document.createElement("li"); if (tip) li.className = tip;
+  const d = new Date(), z = n => String(n).padStart(2, "0");
+  li.innerHTML = "<time>" + z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()) + "</time><span></span>";
+  li.lastChild.textContent = t;
+  const ul = $("log"); ul.prepend(li); while (ul.children.length > 60) ul.lastChild.remove();
+}
 
-// ---- MQTT ----
+// ---------- Mesaj işleme (gerçek MQTT ve demo aynı yolu kullanır) ----------
+function ingest(konu, m) {
+  sonVeri = Date.now();
+  if (konu === T.konum) {
+    const p = m.split(",").map(parseFloat);
+    if (p.length === 3 && p.every(isFinite)) {
+      const now = performance.now();
+      if (sonKonum) {
+        const dt = (now - sonKonum.t) / 1000, d = Math.hypot(p[0] - sonKonum.x, p[1] - sonKonum.y);
+        if (dt > 0.15 && dt < 2) { const v = d / dt; hiz = hiz * 0.4 + v * 0.6; if (hiz < 0.6) hiz = 0; yolCm += d; push(hV, hiz); }
+      }
+      sonKonum = { x:p[0], y:p[1], t:now };
+      pose = { x:p[0], y:p[1], yaw:p[2] }; push(hY, p[2]);
+      const s = iz[iz.length - 1];
+      if (Math.hypot(pose.x - s.x, pose.y - s.y) >= 1) iz.push({ x:pose.x, y:pose.y, z: zTaze() ? zNow.sinif : "yok" });
+    }
+  } else if (konu === T.mesafe) {
+    mesafe = parseFloat(m); push(hMs, mesafe >= 0 ? mesafe : null); engelEkle();
+  } else if (konu === T.durum) {
+    if (m !== durum) {
+      if (m.indexOf("engel") >= 0 && durum.indexOf("engel") < 0) log("Engel görüldü, araç durdu", "bad");
+      durum = m;
+    }
+  } else if (konu === T.zemin) {
+    const sn = zSinif(m), now = performance.now();
+    if (zSonT) { const dt = Math.min(1.5, (now - zSonT) / 1000); zSure[sn] = (zSure[sn] || 0) + dt; }
+    zSonT = now;
+    if (sn !== zNow.sinif) log("Zemin: " + ZEMIN[sn].ad + (m ? "  (" + m + ")" : ""), "zem");
+    zNow = { sinif:sn, etiket:m, t:Date.now() };
+    zGecmis.push(sn); if (zGecmis.length > 60) zGecmis.shift();
+  } else if (konu === T.ack) {
+    if (sentT[m] != null) { const r = performance.now() - sentT[m]; delete sentT[m]; if (r < 2000) { rttSon = r; push(hR, r); } }
+  } else if (konu === T.rssi) {
+    const v = parseFloat(m); if (isFinite(v)) rssi = v;
+  }
+  kirli = true;
+}
+function zTaze() { return Date.now() - zNow.t < ZEMIN_ESKI_MS && zNow.sinif !== "yok"; }
+
+// ---------- MQTT ----------
+function chip(sinif, metin) { $("chip").className = "chip " + sinif; $("bag").textContent = metin; }
 function bagla() {
-  if (client) { try{client.end(true);}catch(e){} }
-  const url = "ws://"+$("host").value.trim()+":"+$("port").value.trim();
-  try { localStorage.setItem("o20host", $("host").value.trim()); } catch(e) {}
-  $("bag").textContent = "Bağlanıyor… " + url;
-  client = mqtt.connect(url, { clientId:"o20-web-"+Math.random().toString(16).slice(2,8), reconnectPeriod:2000, connectTimeout:4000 });
-  client.on("connect", () => { $("dot").classList.add("ok"); $("bag").textContent="Bağlı: "+url; client.subscribe([T_KONUM,T_MESAFE,T_DURUM]); });
-  client.on("close",   () => { $("dot").classList.remove("ok"); $("bag").textContent="Bağlı değil"; });
-  client.on("message", (konu, veri) => {
-    const m = veri.toString();
-    if (konu===T_KONUM) { const p=m.split(",").map(parseFloat); if (p.length===3 && p.every(isFinite)) { pose={x:p[0],y:p[1],yaw:p[2]}; izEkle(); } }
-    else if (konu===T_MESAFE) { mesafe=parseFloat(m); engelEkle(); }
-    else if (konu===T_DURUM) { durum=m; }
-    ekranYaz(); ciz();
+  simDur();
+  if (client) { try { client.end(true); } catch (e) {} }
+  const host = $("host").value.trim(); if (!host) { chip("", "Broker IP gerekli"); return; }
+  const url = "ws://" + host + ":" + $("port").value.trim();
+  try { localStorage.setItem("o20host", host); } catch (e) {}
+  chip("", "Bağlanıyor… " + url);
+  client = mqtt.connect(url, { clientId:"o20-web-" + Math.random().toString(16).slice(2, 8), reconnectPeriod:2000, connectTimeout:4000 });
+  client.on("connect", () => { chip("ok", "Bağlı: " + host); log("Broker'a bağlandı", ""); client.subscribe(Object.values(T).filter(t => t !== T.komut)); });
+  client.on("close", () => { if (!simT) chip("", "Bağlı değil"); });
+  client.on("message", (konu, veri) => ingest(konu, veri.toString()));
+}
+function gonder(k) {
+  sentT[k] = performance.now();
+  if (simT) { setTimeout(() => ingest(T.ack, k), 12 + Math.random() * 30); return; }
+  if (client && client.connected) client.publish(T.komut, k);
+}
+
+// ---------- Harita verisi ----------
+function engelEkle() {
+  const d = durum[0];
+  if (d === "t" || d === "l" || d === "r") return;            // dönerken sensör verisi güvenilmez
+  if (!(mesafe > 3 && mesafe < MAX_ENGEL_CM)) return;
+  const a = pose.yaw * Math.PI / 180;
+  const ex = pose.x + mesafe * Math.cos(a), ey = pose.y + mesafe * Math.sin(a);
+  const key = Math.round(ex / HUCRE_CM) + "," + Math.round(ey / HUCRE_CM);
+  engeller.set(key, { x:Math.round(ex / HUCRE_CM) * HUCRE_CM, y:Math.round(ey / HUCRE_CM) * HUCRE_CM });
+}
+
+// ---------- Harita çizimi ----------
+const cv = $("cv"), cx = cv.getContext("2d");
+function ekran(wx, wy) { return [cv.width / 2 - wy * olcek + panX, cv.height / 2 - wx * olcek + panY]; }  // yukarı = +x, sol = +y
+function dunya(u, v) { return [(cv.height / 2 + panY - v) / olcek, (cv.width / 2 + panX - u) / olcek]; }
+function ciz() {
+  if ($("cTk").checked) { panX = pose.y * olcek; panY = pose.x * olcek; }
+  cx.clearRect(0, 0, cv.width, cv.height);
+  const adim = 10 * olcek;
+  cx.lineWidth = dpr; cx.strokeStyle = pal.grid;
+  if (adim > 6) {
+    const ox = (cv.width / 2 + panX) % adim, oy = (cv.height / 2 + panY) % adim;
+    for (let u = ox; u < cv.width; u += adim) { cx.beginPath(); cx.moveTo(u, 0); cx.lineTo(u, cv.height); cx.stroke(); }
+    for (let v = oy; v < cv.height; v += adim) { cx.beginPath(); cx.moveTo(0, v); cx.lineTo(cv.width, v); cx.stroke(); }
+  }
+  const [ou, ov] = ekran(0, 0);
+  cx.strokeStyle = pal.axis; cx.beginPath(); cx.moveTo(ou, 0); cx.lineTo(ou, cv.height); cx.moveTo(0, ov); cx.lineTo(cv.width, ov); cx.stroke();
+  if ($("cEn").checked) {
+    cx.fillStyle = "#e5a34a"; const r = Math.max(2 * dpr, HUCRE_CM * olcek * 0.5);
+    engeller.forEach(o => { const [u, v] = ekran(o.x, o.y); cx.fillRect(u - r, v - r, 2 * r, 2 * r); });
+  }
+  if ($("cIz").checked && iz.length > 1) {
+    cx.lineWidth = 3 * dpr; cx.lineCap = "round"; cx.lineJoin = "round";
+    const boya = $("cZm").checked;
+    let onceki = ekran(iz[0].x, iz[0].y);
+    for (let i = 1; i < iz.length; i++) {
+      const p = ekran(iz[i].x, iz[i].y);
+      cx.strokeStyle = boya ? ZEMIN[iz[i].z].renk : pal.iz;
+      cx.beginPath(); cx.moveTo(onceki[0], onceki[1]); cx.lineTo(p[0], p[1]); cx.stroke();
+      onceki = p;
+    }
+  }
+  cx.fillStyle = "#8a9bb0"; cx.beginPath(); cx.arc(ou, ov, 5 * dpr, 0, 7); cx.fill();          // başlangıç
+  cx.font = 12 * dpr + "px system-ui"; cx.fillText("başlangıç", ou + 9 * dpr, ov + 4 * dpr);
+  if (plan && (gorev || Date.now() < plan.bit)) {
+    cx.strokeStyle = "#c58af0"; cx.lineWidth = 2 * dpr; cx.setLineDash([8 * dpr, 6 * dpr]); cx.beginPath();
+    plan.pts.forEach((p, i) => { const [pu, pv] = ekran(p[0], p[1]); i ? cx.lineTo(pu, pv) : cx.moveTo(pu, pv); }); cx.stroke(); cx.setLineDash([]);
+  }
+  const [u, v] = ekran(pose.x, pose.y), a = pose.yaw * Math.PI / 180, L = 9 * olcek, W = 6 * olcek;
+  cx.save(); cx.translate(u, v); cx.rotate(Math.atan2(-Math.sin(a), -Math.cos(a)));
+  cx.fillStyle = durum.indexOf("engel") >= 0 ? "#e5604a" : pal.car;
+  cx.beginPath(); cx.moveTo(0, -L); cx.lineTo(W, L * 0.7); cx.lineTo(-W, L * 0.7); cx.closePath(); cx.fill(); cx.restore();
+  if (pin) {
+    const [pu, pv] = ekran(pin.x, pin.y);
+    cx.strokeStyle = pal.car; cx.lineWidth = 1.5 * dpr; cx.setLineDash([6 * dpr, 5 * dpr]); cx.beginPath(); cx.moveTo(u, v); cx.lineTo(pu, pv); cx.stroke(); cx.setLineDash([]);
+    cx.beginPath(); cx.arc(pu, pv, 7 * dpr, 0, 7); cx.stroke();
+    const dA = Math.hypot(pin.x - pose.x, pin.y - pose.y), dB = Math.hypot(pin.x, pin.y);
+    cx.fillStyle = pal.car; cx.font = 13 * dpr + "px system-ui";
+    const et = "araca " + dA.toFixed(0) + " cm · başlangıca " + dB.toFixed(0) + " cm", ew = cx.measureText(et).width;
+    cx.fillText(et, Math.max(8 * dpr, Math.min(pu + 12 * dpr, cv.width - ew - 8 * dpr)), pv < 30 * dpr ? pv + 22 * dpr : pv - 10 * dpr);
+  }
+  cx.fillStyle = "#8a9bb0"; cx.font = 12 * dpr + "px system-ui"; cx.fillText("50 cm", 20 * dpr, cv.height - 20 * dpr);
+  cx.fillRect(18 * dpr, cv.height - 14 * dpr, 50 * olcek, 3 * dpr);
+}
+function sigdir() {
+  const pts = iz.map(p => [p.x, p.y]); engeller.forEach(o => pts.push([o.x, o.y])); pts.push([pose.x, pose.y], [0, 0]);
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  olcek = Math.max(0.5 * dpr, Math.min(8 * dpr, Math.min(cv.width, cv.height) * 0.8 / Math.max(x1 - x0, y1 - y0, 40)));
+  panX = (y0 + y1) / 2 * olcek; panY = (x0 + x1) / 2 * olcek; $("cTk").checked = false; kirli = true;
+}
+// fare: tekerlek = yakınlaştır, sürükle = kaydır, tıkla = ölç
+function tuvalXY(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+cv.addEventListener("wheel", e => {
+  e.preventDefault(); const [u, v] = tuvalXY(e), [wx, wy] = dunya(u, v);
+  olcek = Math.max(0.5 * dpr, Math.min(10 * dpr, olcek * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+  panX = u - cv.width / 2 + wy * olcek; panY = v - cv.height / 2 + wx * olcek; kirli = true;
+}, { passive:false });
+let surukle = null;
+cv.addEventListener("pointerdown", e => { if (e.pointerType !== "mouse" && e.pointerType !== "pen") { tikla(e); return; } const [u, v] = tuvalXY(e); surukle = { u, v, hareket:0 }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => {
+  const [u, v] = tuvalXY(e);
+  if (surukle) {
+    const du = u - surukle.u, dv = v - surukle.v; surukle.hareket += Math.abs(du) + Math.abs(dv);
+    if (surukle.hareket > 6) { panX += du; panY += dv; surukle.u = u; surukle.v = v; $("cTk").checked = false; kirli = true; }
+  } else { const [wx, wy] = dunya(u, v); $("mapInfo").textContent = "İmleç: x " + wx.toFixed(0) + " cm, y " + wy.toFixed(0) + " cm · araca " + Math.hypot(wx - pose.x, wy - pose.y).toFixed(0) + " cm"; }
+});
+cv.addEventListener("pointerup", e => { if (surukle && surukle.hareket <= 6) tikla(e); surukle = null; });
+function tikla(e) { const [u, v] = tuvalXY(e), [wx, wy] = dunya(u, v); pin = { x:wx, y:wy }; kirli = true; }
+
+// ---------- Grafikler ----------
+function spark(id, arr, o) {
+  const c = $(id), g = c.getContext("2d"), w = c.width, h = c.height;
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = pal.sgrid; g.lineWidth = 1; g.beginPath(); g.moveTo(0, h - 1); g.lineTo(w, h - 1); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  const vals = arr.filter(v => v != null); if (vals.length < 2) return;
+  let mn = o.min != null ? o.min : Math.min(...vals), mx = o.max != null ? o.max : Math.max(...vals);
+  if (mx - mn < 1e-6) { mx = mn + 1; }
+  const pad = 5, dx = w / (N - 1), n = arr.length, X = i => w - (n - 1 - i) * dx, Y = v => h - pad - (Math.min(mx, Math.max(mn, v)) - mn) / (mx - mn) * (h - 2 * pad);
+  g.strokeStyle = o.renk; g.lineWidth = 2; g.lineJoin = "round";
+  let acik = false, ilk = 0, son = 0;
+  g.beginPath();
+  arr.forEach((v, i) => { if (v == null) { acik = false; return; } if (!acik) { g.moveTo(X(i), Y(v)); acik = true; } else g.lineTo(X(i), Y(v)); son = i; });
+  g.stroke();
+  const lv = arr[n - 1]; if (lv != null) { g.fillStyle = o.renk; g.beginPath(); g.arc(X(n - 1), Y(lv), 3.5, 0, 7); g.fill(); }
+}
+function zaman() {
+  const c = $("ztl"), g = c.getContext("2d"), w = c.width, h = c.height, bw = w / 60;
+  g.clearRect(0, 0, w, h); g.fillStyle = pal.deep; g.fillRect(0, 0, w, h);
+  zGecmis.forEach((s, i) => { g.fillStyle = ZEMIN[s].renk; g.fillRect(w - (zGecmis.length - i) * bw, 0, Math.ceil(bw), h); });
+}
+
+// ---------- Ekranı güncelle ----------
+function yaz() {
+  const taze = zTaze(), z = ZEMIN[zNow.sinif];
+  $("hero").classList.toggle("stale", zNow.sinif !== "yok" && !taze);
+  $("zdot").style.background = z.renk; $("zad").textContent = z.ad;
+  $("zsub").textContent = zNow.sinif === "yok" ? "Araç ileri giderken tahmin üretilir"
+    : taze ? (zNow.etiket + " · canlı") : "Son tahmin (" + Math.round((Date.now() - zNow.t) / 1000) + " sn önce): araç duruyor ya da tahmin betiği kapalı";
+  zaman();
+  $("vMs").innerHTML = mesafe >= 0 ? "<b>" + mesafe.toFixed(0) + "</b><small>cm</small>" : '<span class="none">yankı yok</span>';
+  $("msNot").textContent = mesafe < 0 ? "yumuşak yüzey / uzak" : (mesafe < parseInt($("thr").value) ? "eşiğin altında" : "");
+  $("vV").textContent = hiz.toFixed(1); $("trip").textContent = "yol " + yolCm.toFixed(0) + " cm";
+  $("vY").textContent = pose.yaw.toFixed(1); $("needle").setAttribute("transform", "rotate(" + (-pose.yaw) + " 32 32)");
+  const tur = Math.trunc(pose.yaw / 360); $("yTur").textContent = Math.abs(pose.yaw) >= 360 ? Math.abs(tur) + " tam tur" : "";
+  $("vR").textContent = rttSon != null ? rttSon.toFixed(0) : "–";
+  const nb = rssi == null ? 0 : rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : rssi > -85 ? 1 : 0;
+  document.querySelectorAll("#bars i").forEach((el, i) => el.classList.toggle("on", i < nb));
+  $("rssiT").textContent = rssi == null ? "sinyal –" : rssi.toFixed(0) + " dBm · " + ["çok zayıf", "zayıf", "orta", "iyi", "çok iyi"][nb];
+  spark("spMs", hMs, { min:0, max:150, renk:"#3fb6a8" }); spark("spV", hV, { min:0, max:30, renk:"#6aa7ff" });
+  spark("spY", hY, { renk:"#c58af0" }); spark("spR", hR, { min:0, renk:"#e5a34a" });
+  // engel kartı
+  const thr = parseInt($("thr").value), gf = $("gfill");
+  $("thrV").textContent = thr + " cm"; $("gthr").style.left = Math.min(100, thr / 150 * 100) + "%";
+  gf.classList.toggle("noecho", mesafe < 0);
+  if (mesafe >= 0) { gf.style.width = Math.min(100, mesafe / 150 * 100) + "%"; gf.style.background = mesafe <= thr ? "#e5604a" : mesafe < 30 ? "#e5a34a" : "#3fb6a8"; }
+  $("gMs").textContent = mesafe >= 0 ? mesafe.toFixed(0) + " cm" : "yankı yok";
+  // durum
+  const dk = durum.trim().split(" "), engel = durum.indexOf("engel") >= 0;
+  const pill = $("duPill"); pill.textContent = engel ? "Engel, durdu" : (DURUM_AD[dk[0]] || durum);
+  pill.className = "pill" + (engel ? " bad" : (dk[0] === "f" || dk[0] === "b" || dk[0] === "t" || dk[0] === "l" || dk[0] === "r") ? " go" : "");
+  // zemin dağılımı
+  const top = Object.keys(zSure).reduce((a, k) => a + zSure[k], 0);
+  $("share").innerHTML = top < 0.5 ? '<div class="empty">Henüz tahmin yok</div>'
+    : Object.keys(zSure).sort((a, b) => zSure[b] - zSure[a]).map(k => { const p = zSure[k] / top * 100;
+        return '<div class="r"><span>' + ZEMIN[k].ad + '</span><span class="bar"><i style="width:' + p + '%;background:' + ZEMIN[k].renk + '"></i></span><span class="pc">%' + p.toFixed(0) + "</span></div>"; }).join("");
+  $("x").textContent = pose.x.toFixed(1) + " cm"; $("y").textContent = pose.y.toFixed(1) + " cm"; $("du").textContent = durum;
+  $("en").textContent = engeller.size;
+  $("age").textContent = sonVeri ? Math.max(0, Math.round((Date.now() - sonVeri) / 1000)) + " sn önce" : "–";
+}
+function dongu() { if (kirli) { kirli = false; ciz(); yaz(); } requestAnimationFrame(dongu); }
+setInterval(() => { kirli = true; }, 1000);   // "kaç sn önce" göstergeleri için
+
+// ---------- Sürüş ----------
+let tut = null;
+function basla(k) { gorevDur(); bitir(); log("Komut: " + k, ""); gonder(k); tut = setInterval(() => gonder(k), TEKRAR_MS); }
+function bitir() { if (tut) { clearInterval(tut); tut = null; gonder("dur"); } }
+document.querySelectorAll("[data-hold]").forEach(b => {
+  const k = b.dataset.hold;
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.classList.add("on"); basla(k); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, () => { b.classList.remove("on"); bitir(); }));
+});
+document.querySelectorAll("[data-cmd]").forEach(b => b.addEventListener("click", () => { gorevDur(); bitir(); log("Komut: " + b.dataset.cmd, ""); gonder(b.dataset.cmd); }));
+$("bD").addEventListener("click", () => { gorevDur(); bitir(); gonder("dur"); });
+const tus = { ArrowUp:"ileri", w:"ileri", ArrowDown:"geri", s:"geri", ArrowLeft:"sol", a:"sol", ArrowRight:"sag", d:"sag" };
+let basili = null;
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === " ") { e.preventDefault(); gorevDur(); bitir(); gonder("dur"); return; }
+  const k = tus[e.key]; if (k && basili !== e.key) { e.preventDefault(); basili = e.key; basla(k); }
+});
+addEventListener("keyup", e => { if (e.key === basili) { basili = null; bitir(); } });
+
+// ---------- Otonom görev: kare çiz ve başlangıca dön (araç yazılımına dokunmaz, komutlar sayfadan sırayla gider) ----------
+const HIZ_CM_S = 21.0;
+function bekle(kosul, ms) {
+  return new Promise(res => {
+    const t0 = performance.now();
+    const iv = setInterval(() => {
+      if (!gorev || gorev.iptal) { clearInterval(iv); res("iptal"); }
+      else if (!(client && client.connected)) { clearInterval(iv); res("kopuk"); }
+      else if (kosul()) { clearInterval(iv); res("ok"); }
+      else if (performance.now() - t0 > ms) { clearInterval(iv); res("zaman"); }
+    }, 50);
   });
 }
-function gonder(k) { if (client && client.connected) client.publish(T_KOMUT, k); }
+const uyku = ms => bekle(() => false, ms);
+function gorevYaz(t, adim, tip) {
+  $("gtxt").textContent = t; $("gtxt").className = "gtxt" + (tip ? " " + tip : "");
+  if (adim != null) $("gbar").style.width = (adim / 8 * 100) + "%";
+}
+function gorevKontrol(r) {
+  if (r === "iptal") throw new Error("İptal edildi");
+  if (r === "kopuk") throw new Error("Bağlantı koptu");
+  if (durum.indexOf("engel") >= 0) throw new Error("Engel görüldü");
+}
+function gorevDur() { if (gorev) gorev.iptal = true; }
+async function kareCiz() {
+  if (gorev) { gorevDur(); gonder("dur"); return; }
+  if (simT) { log("Demo modunda otonom görev çalışmaz", "warn"); gorevYaz("Demo modunda çalışmaz, araca bağlan.", 0, "bad"); return; }
+  if (!(client && client.connected)) { log("Önce araca bağlan", "bad"); gorevYaz("Önce araca bağlan.", 0, "bad"); return; }
+  bitir();
+  const kenar = parseInt($("kenar").value), ms = Math.round(kenar / HIZ_CM_S * 1000);
+  gorev = { iptal:false };
+  const bas = { x:pose.x, y:pose.y }, a0 = pose.yaw * Math.PI / 180, pts = [[bas.x, bas.y]];
+  for (let i = 0; i < 4; i++) { const a = a0 + i * Math.PI / 2, p = pts[i]; pts.push([p[0] + kenar * Math.cos(a), p[1] + kenar * Math.sin(a)]); }
+  plan = { pts, bit:Infinity };
+  $("kare").textContent = "■ Görevi iptal et"; $("kare").classList.add("armed"); $("kenar").disabled = true;
+  log("Otonom görev: " + kenar + " cm kare başladı", "warn");
+  try {
+    for (let i = 1; i <= 4; i++) {
+      gorevYaz("Kenar " + i + "/4: ileri " + kenar + " cm", (i - 1) * 2);
+      const p0 = { x:pose.x, y:pose.y };
+      gonder("ileri:" + ms);
+      let r = await bekle(() => durum[0] === "f" || durum.indexOf("engel") >= 0, 2500);
+      gorevKontrol(r); if (r !== "ok") throw new Error("Araç hareket etmedi");
+      r = await bekle(() => durum[0] !== "f" || durum.indexOf("engel") >= 0, ms + 4000);
+      gorevKontrol(r);
+      r = await uyku(900); gorevKontrol(r);
+      const d = Math.hypot(pose.x - p0.x, pose.y - p0.y);
+      if (d < kenar * 0.8) throw new Error("Kenar kısa kaldı (" + d.toFixed(0) + " cm): sensör ya da engel");
+      gorevYaz("Kenar " + i + "/4 tamam, sola dönüyor", (i - 1) * 2 + 1);
+      gonder("don:90");
+      r = await bekle(() => durum[0] === "t", 1500); gorevKontrol(r);
+      if (r === "ok") { r = await bekle(() => durum[0] !== "t", 8000); gorevKontrol(r); } else { r = await uyku(2500); gorevKontrol(r); }
+      r = await uyku(800); gorevKontrol(r);
+    }
+    const son = Math.hypot(pose.x - bas.x, pose.y - bas.y);
+    gorevYaz("Kare tamam. Haritaya göre başlangıca " + son.toFixed(1) + " cm uzaklıkta.", 8, "ok");
+    log("Kare tamamlandı, başlangıca " + son.toFixed(1) + " cm (harita)", "zem");
+  } catch (e) {
+    gonder("dur"); gorevYaz("Durduruldu: " + e.message, null, "bad"); log("Kare durdu: " + e.message, "bad");
+  } finally {
+    if (plan) plan.bit = Date.now() + 10000;
+    gorev = null; $("kare").textContent = "▢ Kare çiz ve başlangıca dön"; $("kare").classList.remove("armed"); $("kenar").disabled = false; kirli = true;
+  }
+}
+$("kare").onclick = kareCiz;
+$("kenar").addEventListener("input", () => { $("kLen").textContent = $("kenar").value + " cm"; });
 
-// ---- Harita verisi ----
-function izEkle() {
-  const s=iz[iz.length-1];
-  if (Math.hypot(pose.x-s.x, pose.y-s.y) >= 1) iz.push({x:pose.x,y:pose.y});
-}
-function engelEkle() {
-  const d=durum[0];
-  if (d==="t"||d==="l"||d==="r") return;            // dönerken sensör verisi güvenilmez
-  if (!(mesafe>3 && mesafe<MAX_ENGEL_CM)) return;
-  const a=pose.yaw*Math.PI/180;
-  const ex=pose.x+mesafe*Math.cos(a), ey=pose.y+mesafe*Math.sin(a);
-  const key=Math.round(ex/HUCRE_CM)+","+Math.round(ey/HUCRE_CM);
-  engeller.set(key,{x:Math.round(ex/HUCRE_CM)*HUCRE_CM, y:Math.round(ey/HUCRE_CM)*HUCRE_CM});
-}
-
-// ---- Çizim ----
-const cv=$("cv"), cx=cv.getContext("2d");
-function ekran(wx,wy){ return [cv.width/2 - wy*olcek, cv.height/2 - wx*olcek]; }   // yukarı = +x, sol = +y
-function ciz() {
-  cx.clearRect(0,0,cv.width,cv.height);
-  // ızgara (10 cm)
-  cx.lineWidth=1; cx.strokeStyle="#16202b";
-  const adim=10*olcek;
-  for (let u=cv.width/2%adim; u<cv.width; u+=adim){ cx.beginPath(); cx.moveTo(u,0); cx.lineTo(u,cv.height); cx.stroke(); }
-  for (let v=cv.height/2%adim; v<cv.height; v+=adim){ cx.beginPath(); cx.moveTo(0,v); cx.lineTo(cv.width,v); cx.stroke(); }
-  cx.strokeStyle="#2a3646"; cx.beginPath(); cx.moveTo(cv.width/2,0); cx.lineTo(cv.width/2,cv.height); cx.moveTo(0,cv.height/2); cx.lineTo(cv.width,cv.height/2); cx.stroke();
-  // engeller
-  cx.fillStyle="#e5a34a";
-  const r=Math.max(2, HUCRE_CM*olcek*0.5);
-  engeller.forEach(o => { const [u,v]=ekran(o.x,o.y); cx.fillRect(u-r,v-r,2*r,2*r); });
-  // iz
-  cx.strokeStyle="#3fb6a8"; cx.lineWidth=2; cx.beginPath();
-  iz.forEach((p,i)=>{ const [u,v]=ekran(p.x,p.y); i?cx.lineTo(u,v):cx.moveTo(u,v); }); cx.stroke();
-  // başlangıç noktası
-  const [u0,v0]=ekran(0,0); cx.fillStyle="#8b9bb0"; cx.beginPath(); cx.arc(u0,v0,4,0,7); cx.fill();
-  // araç (üçgen, yaw yönünde)
-  const [u,v]=ekran(pose.x,pose.y), a=pose.yaw*Math.PI/180, L=9*olcek, W=6*olcek;
-  const fx=-Math.sin(a), fy=-Math.cos(a);           // ekranda ileri yönü
-  cx.save(); cx.translate(u,v); cx.rotate(Math.atan2(fx,-fy)); 
-  cx.fillStyle = durum.indexOf("engel")>=0 ? "#e5604a" : "#e6edf3";
-  cx.beginPath(); cx.moveTo(0,-L); cx.lineTo(W,L*0.7); cx.lineTo(-W,L*0.7); cx.closePath(); cx.fill(); cx.restore();
-  // ölçek çubuğu
-  cx.fillStyle="#8b9bb0"; cx.font="16px system-ui"; cx.fillText("50 cm", 24, cv.height-22);
-  cx.fillRect(20, cv.height-16, 50*olcek, 3);
-}
-function ekranYaz() {
-  $("x").textContent=pose.x.toFixed(1)+" cm"; $("y").textContent=pose.y.toFixed(1)+" cm";
-  $("yw").textContent=pose.yaw.toFixed(1)+"°"; $("ms").textContent=mesafe>=0?mesafe.toFixed(1)+" cm":"okunmuyor";
-  $("du").textContent=durum; $("en").textContent=engeller.size;
-}
-
-// ---- Sürüş düğmeleri (basılı tut) ----
-let tut=null;
-function basla(k){ bitir(); gonder(k); tut=setInterval(()=>gonder(k),TEKRAR_MS); }
-function bitir(){ if(tut){ clearInterval(tut); tut=null; gonder("dur"); } }
-document.querySelectorAll("[data-hold]").forEach(b=>{
-  const k=b.dataset.hold;
-  b.addEventListener("pointerdown", e=>{ e.preventDefault(); b.classList.add("on"); basla(k); });
-  ["pointerup","pointerleave","pointercancel"].forEach(ev=>b.addEventListener(ev,()=>{ b.classList.remove("on"); bitir(); }));
+// ---------- Engel kartı ve kalibrasyon ----------
+$("thr").addEventListener("input", () => { kirli = true; });
+$("thr").addEventListener("change", () => { const v = $("thr").value; log("Durma mesafesi " + v + " cm", "warn"); gonder("engel:" + v); });
+$("eg").addEventListener("change", () => {
+  const ac = $("eg").checked; gonder(ac ? "engelac" : "engelkapa");
+  $("egWarn").classList.toggle("show", !ac); log(ac ? "Engel kontrolü açıldı" : "Engel kontrolü KAPATILDI", ac ? "" : "bad");
 });
-document.querySelectorAll("[data-cmd]").forEach(b=>b.addEventListener("click",()=>{ bitir(); gonder(b.dataset.cmd); }));
-$("bD").addEventListener("click",()=>{ bitir(); gonder("dur"); });
-const tus={ArrowUp:"ileri",w:"ileri",ArrowDown:"geri",s:"geri",ArrowLeft:"sol",a:"sol",ArrowRight:"sag",d:"sag"};
-let basili=null;
-addEventListener("keydown",e=>{
-  if (e.target.tagName==="INPUT") return;
-  if (e.key===" ") { e.preventDefault(); bitir(); gonder("dur"); return; }
-  const k=tus[e.key]; if(k && basili!==e.key){ e.preventDefault(); basili=e.key; basla(k); }
-});
-addEventListener("keyup",e=>{ if(e.key===basili){ basili=null; bitir(); } });
+let kalZaman = null;
+$("kal").onclick = () => {
+  const b = $("kal");
+  if (!kalZaman) { b.textContent = "Araç sabit mi? Onayla"; b.classList.add("armed"); kalZaman = setTimeout(() => { kalZaman = null; b.textContent = "Jiroskop kalibre et"; b.classList.remove("armed"); }, 4000); return; }
+  clearTimeout(kalZaman); kalZaman = null; b.textContent = "Jiroskop kalibre et"; b.classList.remove("armed");
+  log("Jiroskop kalibrasyonu istendi", "warn"); gonder("kalibre");
+};
 
-// ---- Harita düğmeleri ----
-$("zin").onclick=()=>{ olcek=Math.min(8,olcek*1.25); ciz(); };
-$("zout").onclick=()=>{ olcek=Math.max(0.5,olcek/1.25); ciz(); };
-$("clr").onclick=()=>{ iz=[{x:pose.x,y:pose.y}]; engeller.clear(); ekranYaz(); ciz(); };
-$("rst").onclick=()=>{ gonder("sifir"); iz=[{x:0,y:0}]; engeller.clear(); pose={x:0,y:0,yaw:0}; ekranYaz(); ciz(); };
-$("conn").onclick=bagla;
+// ---------- Harita düğmeleri ----------
+function temizle() { iz = [{ x:pose.x, y:pose.y, z:"yok" }]; engeller.clear(); pin = null; zSure = {}; zGecmis = []; zSonT = 0; yolCm = 0; kirli = true; }
+$("zin").onclick = () => { olcek = Math.min(10 * dpr, olcek * 1.25); kirli = true; };
+$("zout").onclick = () => { olcek = Math.max(0.5 * dpr, olcek / 1.25); kirli = true; };
+$("fit").onclick = sigdir;
+$("clr").onclick = temizle;
+$("rst").onclick = () => { gonder("sifir"); pose = { x:0, y:0, yaw:0 }; sonKonum = null; hiz = 0; hY = []; temizle(); iz = [{ x:0, y:0, z:"yok" }]; log("Konum ve yön sıfırlandı", "warn"); };
+["cIz", "cEn", "cZm", "cTk"].forEach(i => $(i).addEventListener("change", () => { kirli = true; }));
+$("rst2").onclick = () => $("rst").onclick();
+$("conn").onclick = bagla;
 
-ekranYaz(); ciz(); bagla();
+// ---------- Demo (simülasyon): araç yokken arayüzü göstermek için ----------
+function simBasla() {
+  if (client) { try { client.end(true); } catch (e) {} client = null; }
+  pose = { x:0, y:0, yaw:0 }; sonKonum = null; hMs = []; hV = []; hY = []; hR = []; yolCm = 0; temizle(); iz = [{ x:0, y:0, z:"yok" }];
+  document.body.classList.add("sim"); chip("sim", "Demo verisi çalışıyor"); $("sim").textContent = "Demoyu durdur";
+  const s = { faz:"f", t:0, kenar:0, tick:0 };
+  simT = setInterval(() => {
+    s.tick++; s.t += 0.1;
+    const a = pose.yaw * Math.PI / 180;
+    if (s.faz === "f") {
+      pose.x += 2.1 * Math.cos(a); pose.y += 2.1 * Math.sin(a);
+      if (s.t >= 2.86) { s.faz = "t"; s.t = 0; }
+    } else {
+      pose.yaw += 90 / 1.2 * 0.1;
+      if (s.t >= 1.2) { s.faz = "f"; s.t = 0; s.kenar = (s.kenar + 1) % 4; }
+    }
+    const d = s.faz === "f" ? "f" : "t"; if (d !== durum) log("Araç: " + DURUM_AD[d], "");
+    ingest(T.durum, d);
+    ingest(T.mesafe, String(s.faz === "f" ? (s.tick % 37 === 0 ? -1 : 110 - s.t * 25 + Math.random() * 3) : -1));
+    if (s.tick % 5 === 0) {
+      ingest(T.konum, pose.x.toFixed(1) + "," + pose.y.toFixed(1) + "," + pose.yaw.toFixed(1));
+      ingest(T.rssi, String(Math.round(-56 + Math.random() * 6)));
+      if (s.faz === "f") ingest(T.zemin, s.kenar < 2 ? "sert zemin (parke/fayans)" : "ince halı");
+    }
+    if (s.tick % 5 === 2) { const k = "dur"; sentT[k] = performance.now(); setTimeout(() => ingest(T.ack, k), 10 + Math.random() * 40); }
+  }, 100);
+  log("Demo verisi başladı (simülasyon)", "warn");
+}
+function simDur() {
+  if (!simT) return; clearInterval(simT); simT = null; document.body.classList.remove("sim"); $("sim").textContent = "Demo verisi";
+  chip("", "Bağlı değil"); log("Demo durdu", "warn");
+}
+$("sim").onclick = () => { if (simT) simDur(); else simBasla(); };
+
+function boyutla() {
+  const w = cv.parentElement.clientWidth, h = cv.parentElement.clientHeight; if (!w || !h) return;
+  const nw = Math.round(w * dpr), nh = Math.round(h * dpr); if (nw === cv.width && nh === cv.height) return;
+  if (cv.width > 300) { const k = nw / cv.width; olcek *= k; panX *= k; panY *= k; }
+  cv.width = nw; cv.height = nh; kirli = true;
+}
+new ResizeObserver(boyutla).observe(cv.parentElement); boyutla();
+$("tema").onclick = () => temaUygula(!document.body.classList.contains("light"));
+try { if (localStorage.getItem("o20tema") === "acik") temaUygula(true); } catch (e) {}
+kirli = true; dongu();
+// sayfa sunucudan açıldıysa (http://<laptop-ip>:8000) otomatik bağlan; ?demo ile doğrudan demo başlar
+if (/[?&]demo\b/.test(location.search)) simBasla(); else if ($("host").value) bagla();
 </script>
 </body>
 </html>

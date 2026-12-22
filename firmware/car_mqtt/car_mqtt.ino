@@ -31,13 +31,15 @@
 
 // --- Ayarlar ---
 float engelCm = 10.0;                           // ileri giderken bu mesafede dur (komutla değişir: engel:15)
+bool engelAktif = true;        // komutla: engelkapa / engelac (kart yeniden başlayınca açık)
 const unsigned long KOMUT_ZAMAN_ASIMI = 600;    // ms
 const unsigned long MESAFE_ARALIK = 100;        // ms, ölçüm
 const unsigned long YAYIN_ARALIK = 500;         // ms, telemetri
 const int BAZ_HIZ = 200;                        // ileri giderken temel PWM (0-255), düzeltmeye pay bırakır
 const float HIZ_ILERI = 21.0;                   // cm/s, BAZ_HIZ ile ileri (results/kalibrasyon.md)
 const float HIZ_GERI = 21.0;                    // cm/s, tam PWM ile geri (yaklaşık, ayrıca ölçülecek)
-const float KP = 3.0;                           // yön hatası başına PWM düzeltmesi (PWM / derece)
+const float KP = 3.0;                // yön hatası başına PWM düzeltmesi (PWM / derece)
+const float GYRO_OLCEK = 1.045;       // araç jiroskopun gösterdiğinden ~%5 fazla dönüyor (360° ve kare testi)
 const float DON_TOL = 2.5;                      // derece, açıyla dönüşte kabul edilen hata
 const int DON_MIN = 140;                        // dönüşte en düşük PWM (motorlar bunun altında yavaş/duruyor olabilir)
 const int DON_MAX = 200;                        // dönüşte en yüksek PWM
@@ -113,6 +115,32 @@ bool gzHam(int16_t &gz) {
   return true;
 }
 
+// ---- IMU ham veri kaydı (zemin sınıflandırma için) ----
+// "kayit:1" ile açılır, "kayit:0" ile kapanır. Açıkken ~100 Hz örnekleme,
+// 10 örnek tek MQTT mesajında "o20/imu" konusuna gider.
+bool kayitAcik = false;
+unsigned long sonImuUs = 0;
+const unsigned long IMU_ARALIK_US = 10000;   // 100 Hz
+const int IMU_PAKET = 10;
+char imuTampon[900];
+int imuAdet = 0;
+int imuUzun = 0;
+
+bool imuHam(int16_t v[6]) {
+  Wire.beginTransmission(MPU_ADRES);
+  Wire.write(0x3B);
+  if (Wire.endTransmission(false) != 0) return false;
+  if (Wire.requestFrom(MPU_ADRES, 14) != 14) return false;
+  v[0] = (Wire.read() << 8) | Wire.read();   // ax
+  v[1] = (Wire.read() << 8) | Wire.read();   // ay
+  v[2] = (Wire.read() << 8) | Wire.read();   // az
+  Wire.read(); Wire.read();                  // sıcaklık (atla)
+  v[3] = (Wire.read() << 8) | Wire.read();   // gx
+  v[4] = (Wire.read() << 8) | Wire.read();   // gy
+  v[5] = (Wire.read() << 8) | Wire.read();   // gz
+  return true;
+}
+
 void gyroKalibre() {
   if (!mpuVar) return;
   // Araç hareket ederken ölçülen ofset yanlış olur (yaw durmadan kayar).
@@ -156,7 +184,7 @@ void yawGuncelle() {
   unsigned long simdiUs = micros();
   float dt = (simdiUs - sonYawZamani) / 1000000.0;
   sonYawZamani = simdiUs;
-  float dps = (gz - gzOfset) / 131.0;       // derece/saniye
+  float dps = (gz - gzOfset) / 131.0 * GYRO_OLCEK;   // derece/saniye
   if (fabs(dps) > 0.5) yaw += dps * dt;     // küçük gürültüyü yok say
 }
 
@@ -169,6 +197,9 @@ unsigned long komutSuresi = KOMUT_ZAMAN_ASIMI;   // o anki komutun geçerlilik s
 unsigned long sonOlcum = 0, sonYayin = 0, sonDeneme = 0;
 float mesafe = -1;
 bool engelli = false;
+float sonGecerliMesafe = 100;   // son yankı alınan ölçüm (cm)
+int bosSayac = 0;              // ileri giderken ardışık yankısız (-1) ölçüm sayısı
+float engelMesafe = 100;       // engel kararında kullanılan, yankı kayıpları süzülmüş mesafe (cm)
 
 float mesafeOku() {
   digitalWrite(TRIG, LOW);
@@ -235,7 +266,7 @@ void uygula() {
   engelli = false;
   if (komut == 'f') {
     // okuma yoksa (-1) güvenli tarafta kal: dur
-    if (mesafe < 0 || mesafe < engelCm) { engelli = true; motor(0, 0, 0, 0); }
+    if (engelAktif && (engelMesafe < 0 || engelMesafe < engelCm)) { engelli = true; motor(0, 0, 0, 0); }
     else {
       if (oncekiKomut != 'f') hedefYaw = yaw;      // yeni ileri hareket: o anki yönü hedef al
       int sol = BAZ_HIZ, sag = BAZ_HIZ;
@@ -299,6 +330,19 @@ void gelenMesaj(char* konu, byte* veri, unsigned int uzunluk) {
   String m;
   for (unsigned int i = 0; i < uzunluk; i++) m += (char)veri[i];
   m.trim();
+  mqtt.publish("o20/ack", m.c_str());   // gecikme ölçümü: alınan komutu hemen geri bildir
+
+  // "engelkapa" / "engelac" -> engel kontrolünü kapat/aç (veri toplama için; dikkatli kullan)
+  if (m == "engelkapa") { engelAktif = false; Serial.println("ENGEL KONTROLU KAPALI"); return; }
+  if (m == "engelac")   { engelAktif = true;  Serial.println("Engel kontrolu acik");   return; }
+
+  // "kayit:1" / "kayit:0" -> IMU ham veri yayını aç/kapat
+  if (m.startsWith("kayit:")) {
+    kayitAcik = m.substring(6).toInt() == 1;
+    imuAdet = 0; imuUzun = 0;
+    Serial.println(kayitAcik ? "IMU kayit ACIK" : "IMU kayit KAPALI");
+    return;
+  }
 
   // "engel:10" -> ileri giderken durma mesafesi (cm), 3-100 arası
   if (m.startsWith("engel:")) {
@@ -398,6 +442,7 @@ void setup() {
   Serial.println(WiFi.localIP());
 
   mqtt.setServer(MQTT_HOST, MQTT_PORT);
+  mqtt.setBufferSize(1024);
   mqtt.setCallback(gelenMesaj);
 }
 
@@ -428,7 +473,22 @@ void loop() {
 
   if (simdi - sonOlcum >= MESAFE_ARALIK) {
     sonOlcum = simdi;
-    mesafe = mesafeOku();
+    float m = mesafeOku();
+    mesafe = m;                                    // telemetri/harita her zaman ham okumayı görür
+    if (m >= 0) {
+      engelMesafe = m;
+      sonGecerliMesafe = m;
+      bosSayac = 0;
+    } else if (komut != 'f') {
+      bosSayac = 0;                                // dururken ya da dönerken sayma
+      engelMesafe = sonGecerliMesafe;
+    } else {
+      // ileri giderken yankı yok (-1): tek tük kaybı yok say. Yakında bir cisim görmüşsek
+      // (son geçerli < 30 cm) hemen dur; uzaktaysa (>= 60 cm) 3 sn, aradaysa 0,5 sn tolerans ver.
+      bosSayac++;
+      int tolerans = (sonGecerliMesafe >= 60) ? 30 : 5;
+      if (sonGecerliMesafe < 30 || bosSayac >= tolerans) engelMesafe = -1;
+    }
   }
 
   // komut tazeliği: zaman aşımında dur
@@ -436,6 +496,21 @@ void loop() {
 
   uygula();
   konumGuncelle();
+
+  // IMU ham veri: her satır "ms,komut,ax,ay,az,gx,gy,gz", satırlar ';' ile ayrılır
+  if (kayitAcik && mqtt.connected() && mpuVar && (micros() - sonImuUs >= IMU_ARALIK_US)) {
+    sonImuUs = micros();
+    int16_t v[6];
+    if (imuHam(v)) {
+      imuUzun += snprintf(imuTampon + imuUzun, sizeof(imuTampon) - imuUzun,
+                          "%lu,%c,%d,%d,%d,%d,%d,%d;", millis(), (komut == 'f' && engelli) ? 'e' : komut,
+                          v[0], v[1], v[2], v[3], v[4], v[5]);
+      if (++imuAdet >= IMU_PAKET) {
+        mqtt.publish("o20/imu", imuTampon);
+        imuAdet = 0; imuUzun = 0;
+      }
+    }
+  }
 
   if (mqtt.connected() && simdi - sonYayin >= YAYIN_ARALIK) {
     sonYayin = simdi;
@@ -451,5 +526,8 @@ void loop() {
     char kb[40];
     snprintf(kb, sizeof(kb), "%.1f,%.1f,%.1f", konumX, konumY, yaw);
     mqtt.publish("o20/konum", kb);
+    char rb[12];
+    snprintf(rb, sizeof(rb), "%d", WiFi.RSSI());
+    mqtt.publish("o20/rssi", rb);
   }
 }
